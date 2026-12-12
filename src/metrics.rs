@@ -423,3 +423,29 @@ async fn metrics(Extension(handler): Extension<Arc<Handler>>) -> Response {
         .body(Body::from(buffer))
         .expect("failed to build response")
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn activity_name_is_escaped() {
+        let handler = Handler::new();
+        handler
+            .activity
+            .get_or_create(&ActivityLabels {
+                activity_application_id: Some(1),
+                activity_name: "THE \"LEGEND\" OF\nZELDA \\".to_string(),
+            })
+            .set(1);
+
+        let mut buffer = String::new();
+        encode(&mut buffer, &handler.registry).expect("metrics should encode");
+
+        // a raw newline or quote inside a label value breaks the whole scrape
+        assert!(
+            buffer.contains(r#"activity_name="THE \"LEGEND\" OF\nZELDA \\""#),
+            "unescaped label value in:\n{buffer}"
+        );
+    }
+}
